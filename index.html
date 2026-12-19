@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#05070f">
+<title>مدار — Eng Amer Karim</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#04060d;color:#dce8ff;font-family:"Segoe UI",Tahoma,system-ui,sans-serif;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#080d18;border-bottom:1px solid #16233a;flex:0 0 auto}
+header .name{font-weight:800;color:#8ab4ff;font-size:15px}
+header .title{font-size:13px;color:#7f93b5}
+#stage{position:relative;flex:1 1 auto;min-height:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;inset:0;pointer-events:none;padding:8px 12px;display:flex;justify-content:space-between;align-items:flex-start;font-size:13px;font-weight:700;text-shadow:0 2px 6px #000}
+#hullwrap{width:150px;height:10px;background:rgba(255,255,255,.15);border-radius:6px;overflow:hidden;margin-top:4px}
+#hull{height:100%;width:100%;background:linear-gradient(90deg,#4fd1c5,#8ab4ff)}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(3,6,12,.9);text-align:center;padding:18px}
+#overlay.hide{display:none}
+#overlay h1{font-size:23px;color:#8ab4ff}
+#overlay p{font-size:14px;color:#c2d2ea;line-height:1.75;max-width:560px}
+.btn{cursor:pointer;border:0;border-radius:14px;padding:12px 28px;font-size:16px;font-weight:800;font-family:inherit;color:#04121f;background:linear-gradient(180deg,#8ab4ff,#4f8cf7);box-shadow:0 8px 22px rgba(79,140,247,.35)}
+#pad{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:10px 12px 14px;pointer-events:none}
+.key{width:84px;height:84px;border-radius:50%;background:rgba(20,34,58,.72);border:2px solid #2f4a74;color:#cfe0ff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;pointer-events:auto;user-select:none;font-family:inherit}
+.key:active{background:#2f4a74;transform:scale(.96)}
+#look{color:#5d7699;font-size:12px;padding-bottom:6px}
+footer{flex:0 0 auto;padding:5px 12px;font-size:11px;color:#546a8c;text-align:center;background:#05080f;border-top:1px solid #101a2a}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><span class="name">Eng Amer Karim</span><span class="title">مدار</span></header>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div><div>الهيكل</div><div id="hullwrap"><div id="hull"></div></div></div>
+      <div style="text-align:left"><div id="wave">الموجة 1 / 3</div><div id="score" style="opacity:.8">0</div></div>
+    </div>
+    <div id="pad">
+      <div id="look">اسحب على الشاشة للطيران</div>
+      <div class="key" id="fireBtn">اطلق</div>
+    </div>
+    <div id="overlay">
+      <h1 id="ovTitle">مدار</h1>
+      <p id="ovText">قُد مركبتك بين النجوم، فجّر الصخور قبل ما تخبط فيك، وبعد الموجة التالتة ارسِ على المحطة: قرّب ببطء جوّه الفتحة المضيئة.</p>
+      <button class="btn" id="ovBtn">انطلق</button>
+      <p style="font-size:12px;color:#8ba0bd">كيبورد: ← → ↑ ↓ للطيران · مسافة للإطلاق · R إعادة</p>
+    </div>
+  </div>
+  <footer>تصميم وتطوير: Eng Amer Karim · لعبة أصلية</footer>
+</div>
+<script>
+(function(){
+"use strict";
+const cvs=document.getElementById('c'), ctx=cvs.getContext('2d');
+let W=960,H=540,DPR=1;
+function resize(){ const r=cvs.parentElement.getBoundingClientRect(); W=Math.max(320,Math.round(r.width)); H=Math.max(220,Math.round(r.height)); DPR=Math.min(1.5,window.devicePixelRatio||1); cvs.width=W*DPR; cvs.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize',resize);
+
+let AC=null; function ac(){ if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}} return AC; }
+function beep(f,d,ty,v,slide){ const a=ac(); if(!a)return; const o=a.createOscillator(),g=a.createGain(); o.type=ty||'sine'; o.frequency.value=f; if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(40,f*0.3),a.currentTime+d); g.gain.value=v||0.05; o.connect(g); g.connect(a.destination); const t=a.currentTime; o.start(t); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.stop(t+d+.03); }
+const SFX={laser:()=>beep(900,.09,'square',.035,true),boom:()=>beep(90,.3,'sawtooth',.07,true),hit:()=>beep(150,.25,'square',.08,true),
+  dock:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.2,'sine',.06),i*130));},
+  lose:()=>{[330,262,196,131].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sawtooth',.07),i*140));}};
+
+const G={state:'menu',score:0,hull:100,wave:0,stars:[],neb:[],bullets:[],rocks:[],parts:[],station:null,t:0,msg:'',msgT:0};
+const ship={x:0,y:0,vx:0,vy:0,ang:0,thrust:0};
+const keys={};
+addEventListener('keydown',e=>{ keys[e.code]=true; if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault(); if(e.code==='KeyR'&&G.state==='play') start(); });
+addEventListener('keyup',e=>{ keys[e.code]=false; });
+document.getElementById('ovBtn').onclick=()=>{ ac(); start(); };
+
+// touch: drag to steer, button to fire
+let dragId=null, dragFrom=null, touchDir={x:0,y:0}, touching=false;
+cvs.addEventListener('pointerdown',e=>{ dragId=e.pointerId; dragFrom={x:e.clientX,y:e.clientY}; touching=true; });
+cvs.addEventListener('pointermove',e=>{ if(dragId!==e.pointerId||!dragFrom) return; const dx=e.clientX-dragFrom.x, dy=e.clientY-dragFrom.y; const m=Math.hypot(dx,dy)||1; const k=Math.min(1,m/60); touchDir={x:dx/m*k,y:dy/m*k}; });
+function endDrag(e){ if(dragId===e.pointerId){ dragId=null; dragFrom=null; touching=false; touchDir={x:0,y:0}; } }
+cvs.addEventListener('pointerup',endDrag); cvs.addEventListener('pointercancel',endDrag);
+let firing=false;
+const fb=document.getElementById('fireBtn');
+fb.addEventListener('pointerdown',e=>{ e.preventDefault(); firing=true; });
+fb.addEventListener('pointerup',e=>{ e.preventDefault(); firing=false; });
+fb.addEventListener('pointerleave',()=>{ firing=false; });
+
+function initStars(){ G.stars=[]; for(let i=0;i<140;i++) G.stars.push({x:Math.random(),y:Math.random(),z:Math.random()*0.8+0.2}); 
+  G.neb=[]; for(let i=0;i<5;i++) G.neb.push({x:Math.random()*W,y:Math.random()*H,r:120+Math.random()*220,c:['rgba(70,110,255,.10)','rgba(160,90,255,.09)','rgba(50,200,180,.08)'][i%3]}); }
+
+function start(){
+  G.score=0; G.hull=100; G.wave=0; G.bullets=[]; G.rocks=[]; G.parts=[]; G.station=null; G.state='play';
+  ship.x=W*0.28; ship.y=H*0.5; ship.vx=0; ship.vy=0; ship.ang=0;
+  initStars(); nextWave(); document.getElementById('overlay').classList.add('hide'); updHUD();
+}
+function nextWave(){
+  G.wave++;
+  const n=[5,7,9][Math.min(2,G.wave-1)];
+  for(let i=0;i<n;i++){
+    const edge=(Math.random()*4)|0;
+    let x,y;
+    if(edge===0){x=W+40;y=Math.random()*H;} else if(edge===1){x=-40;y=Math.random()*H;}
+    else if(edge===2){x=Math.random()*W;y=-40;} else {x=Math.random()*W;y=H+40;}
+    const r=16+Math.random()*20+(G.wave>2?6:0);
+    const ang=Math.atan2(H/2-y,W/2-x)+ (Math.random()-.5)*0.9;
+    const sp=0.5+G.wave*0.22+Math.random()*0.35;
+    const verts=[]; const vc=7+((Math.random()*4)|0);
+    for(let k=0;k<vc;k++) verts.push(0.72+Math.random()*0.5);
+    G.rocks.push({x,y,r,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,hp:Math.ceil(r/12),verts,rot:Math.random()*6,spin:(Math.random()-.5)*0.04});
+  }
+  G.msg='الموجة '+G.wave; G.msgT=90; updHUD();
+}
+function updHUD(){
+  document.getElementById('hull').style.width=Math.max(0,G.hull)+'%';
+  document.getElementById('wave').textContent=G.station? 'ارسِ على المحطة' : ('الموجة '+Math.min(3,G.wave)+' / 3');
+  document.getElementById('score').textContent=G.score+' نقطة';
+}
+function boom(x,y,r,c){ for(let i=0;i<Math.min(28,r*1.2);i++){ const a=Math.random()*6.28, sp=Math.random()*3.4; G.parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:26+Math.random()*20,c:c||'#ffb066',s:1+Math.random()*2.4}); } }
+
+function update(){
+  G.t++;
+  if(G.msgT>0) G.msgT--;
+  // input
+  let ax=0, ay=0;
+  if(keys.ArrowLeft||keys.KeyA) ax-=1;
+  if(keys.ArrowRight||keys.KeyD) ax+=1;
+  if(keys.ArrowUp||keys.KeyW) ay-=1;
+  if(keys.ArrowDown||keys.KeyS) ay+=1;
+  ax+=touchDir.x; ay+=touchDir.y;
+  const m=Math.hypot(ax,ay); if(m>1){ ax/=m; ay/=m; }
+  const acc=0.22;
+  ship.vx+=ax*acc; ship.vy+=ay*acc;
+  ship.vx*=0.985; ship.vy*=0.985;
+  const sp=Math.hypot(ship.vx,ship.vy), maxsp=5.2;
+  if(sp>maxsp){ ship.vx=ship.vx/sp*maxsp; ship.vy=ship.vy/sp*maxsp; }
+  ship.x+=ship.vx; ship.y+=ship.vy;
+  ship.x=Math.max(18,Math.min(W-18,ship.x)); ship.y=Math.max(18,Math.min(H-18,ship.y));
+  if(sp>0.2) ship.ang=Math.atan2(ship.vy,ship.vx);
+  ship.thrust=m>0.1?1:0;
+
+  // firing
+  if((keys.Space||firing) && G.t%9===0){
+    G.bullets.push({x:ship.x+Math.cos(ship.ang)*18,y:ship.y+Math.sin(ship.ang)*18,vx:Math.cos(ship.ang)*9+ship.vx*0.4,vy:Math.sin(ship.ang)*9+ship.vy*0.4,life:70});
+    SFX.laser();
+  }
+  for(const b of G.bullets){ b.x+=b.vx; b.y+=b.vy; b.life--; }
+  G.bullets=G.bullets.filter(b=>b.life>0&&b.x>-20&&b.x<W+20&&b.y>-20&&b.y<H+20);
+
+  // rocks
+  for(const r of G.rocks){ r.x+=r.vx; r.y+=r.vy; r.rot+=r.spin; }
+  G.rocks=G.rocks.filter(r=>r.x>-120&&r.x<W+120&&r.y>-120&&r.y<H+120);
+
+  // bullet hits
+  for(const b of G.bullets){
+    for(const r of G.rocks){
+      if(r.hp<=0) continue;
+      if(Math.hypot(b.x-r.x,b.y-r.y)<r.r){ r.hp--; b.life=0; boom(b.x,b.y,6,'#ffd166'); if(r.hp<=0){ G.score+=Math.round(r.r); boom(r.x,r.y,r.r,'#ff9f6b'); SFX.boom(); } break; }
+    }
+  }
+  G.bullets=G.bullets.filter(b=>b.life>0);
+  G.rocks=G.rocks.filter(r=>r.hp>0);
+
+  // ship collisions
+  for(const r of G.rocks){
+    if(Math.hypot(ship.x-r.x,ship.y-r.y) < r.r+13){
+      G.hull-=18; r.hp=0; boom(r.x,r.y,r.r,'#ff6b8a'); SFX.hit();
+      const a=Math.atan2(ship.y-r.y,ship.x-r.x); ship.vx+=Math.cos(a)*3.2; ship.vy+=Math.sin(a)*3.2;
+      updHUD();
+      if(G.hull<=0) return lose('تحطمت المركبة في الفضاء. النقاط: '+G.score);
+    }
+  }
+  G.rocks=G.rocks.filter(r=>r.hp>0);
+
+  // wave clear
+  if(G.rocks.length===0 && !G.station && G.wave<3){ nextWave(); }
+  if(G.rocks.length===0 && !G.station && G.wave>=3){
+    G.station={x:W*0.72,y:H*0.42,r:64,rot:0,open:0.7};
+    G.msg='المحطة ظهرت — قرّب ببطء جوّه الفتحة'; G.msgT=200; updHUD();
+  }
+  if(G.station){
+    G.station.rot+=0.012;
+    const d=Math.hypot(ship.x-G.station.x,ship.y-G.station.y);
+    const spd=Math.hypot(ship.vx,ship.vy);
+    if(d<G.station.r*0.75){
+      if(spd<2.2){ G.state='win'; SFX.dock(); return win(); }
+      else { G.hull-=0.6; if(G.t%20===0){ SFX.hit(); } if(G.hull<=0) return lose('خبطت في المحطة بسرعة. جرّب تقرّب أهدى.'); }
+    }
+  }
+
+  for(const p of G.parts){ p.x+=p.vx; p.y+=p.vy; p.vx*=0.97; p.vy*=0.97; p.life--; }
+  G.parts=G.parts.filter(p=>p.life>0);
+  updHUD();
+}
+function lose(msg){ G.state='lose'; SFX.lose(); document.getElementById('ovTitle').textContent='انتهت الرحلة'; document.getElementById('ovText').textContent=msg; document.getElementById('ovBtn').textContent='حاول تاني'; document.getElementById('overlay').classList.remove('hide'); }
+function win(){ document.getElementById('ovTitle').textContent='رسيت بنجاح 🚀'; document.getElementById('ovText').textContent='وصلت المحطة بالمركبة سليمة. النقاط: '+G.score+' — الهيكل فاضل '+Math.max(0,Math.round(G.hull))+'%.'; document.getElementById('ovBtn').textContent='العب تاني'; document.getElementById('overlay').classList.remove('hide'); }
+
+function draw(){
+  ctx.fillStyle='#04060d'; ctx.fillRect(0,0,W,H);
+  // nebula
+  for(const n of G.neb){ const g=ctx.createRadialGradient(n.x,n.y,10,n.x,n.y,n.r); g.addColorStop(0,n.c); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(n.x,n.y,n.r,0,7); ctx.fill(); }
+  // stars
+  for(const s of G.stars){
+    const px=((s.x*W - ship.x*0.06*s.z)%W+W)%W, py=((s.y*H - ship.y*0.06*s.z)%H+H)%H;
+    ctx.fillStyle='rgba(255,255,255,'+(0.25+s.z*0.7)+')';
+    const sz=s.z*1.9;
+    ctx.fillRect(px,py,sz,sz);
+  }
+  // station
+  if(G.station){
+    const s=G.station;
+    ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(s.rot);
+    ctx.strokeStyle='#8ab4ff'; ctx.lineWidth=7; ctx.beginPath(); ctx.arc(0,0,s.r,0.55,6.28-0.55); ctx.stroke();
+    ctx.strokeStyle='rgba(138,180,255,.35)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,0,s.r*0.62,0,6.28); ctx.stroke();
+    for(let i=0;i<6;i++){ ctx.save(); ctx.rotate(i*Math.PI/3); ctx.fillStyle='#4f8cf7'; ctx.fillRect(s.r-10,-4,16,8); ctx.restore(); }
+    ctx.restore();
+    ctx.fillStyle='rgba(138,180,255,'+(0.12+0.08*Math.sin(G.t*0.1))+')'; ctx.beginPath(); ctx.arc(s.x,s.y,s.r*0.75,0,7); ctx.fill();
+    ctx.fillStyle='#cfe0ff'; ctx.font='bold 13px Tahoma'; ctx.textAlign='center'; ctx.fillText('المحطة',s.x,s.y-s.r-12); ctx.textAlign='start';
+  }
+  // rocks
+  for(const r of G.rocks){
+    ctx.save(); ctx.translate(r.x,r.y); ctx.rotate(r.rot);
+    ctx.beginPath();
+    for(let i=0;i<r.verts.length;i++){ const a=i/r.verts.length*6.283, rr=r.r*r.verts[i]; const x=Math.cos(a)*rr, y=Math.sin(a)*rr; i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.closePath();
+    const g=ctx.createRadialGradient(-r.r*0.3,-r.r*0.3,2,0,0,r.r);
+    g.addColorStop(0,'#6b7b93'); g.addColorStop(1,'#2b3547');
+    ctx.fillStyle=g; ctx.fill();
+    ctx.strokeStyle='rgba(160,190,230,.35)'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.restore();
+  }
+  // bullets
+  for(const b of G.bullets){
+    ctx.strokeStyle='#a8ffef'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(b.x-b.vx*1.6,b.y-b.vy*1.6); ctx.stroke();
+  }
+  // ship
+  ctx.save(); ctx.translate(ship.x,ship.y); ctx.rotate(ship.ang);
+  if(ship.thrust){ ctx.fillStyle='rgba(120,220,255,.75)'; ctx.beginPath(); ctx.moveTo(-14,-5); ctx.lineTo(-24-Math.random()*10,0); ctx.lineTo(-14,5); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle='#dfe9ff'; ctx.beginPath(); ctx.moveTo(18,0); ctx.lineTo(-12,-11); ctx.lineTo(-6,0); ctx.lineTo(-12,11); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#4f8cf7'; ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(-6,-5); ctx.lineTo(-6,5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // particles
+  for(const p of G.parts){ ctx.globalAlpha=Math.max(0,p.life/40); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+  // message
+  if(G.msgT>0){
+    ctx.globalAlpha=Math.min(1,G.msgT/50);
+    ctx.fillStyle='rgba(6,12,22,.75)'; ctx.font='bold 16px Tahoma';
+    const w=ctx.measureText(G.msg).width+30;
+    ctx.fillRect(W/2-w/2,H*0.1,w,36);
+    ctx.fillStyle='#cfe0ff'; ctx.textAlign='center'; ctx.fillText(G.msg,W/2,H*0.1+24); ctx.textAlign='start'; ctx.globalAlpha=1;
+  }
+}
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(G.state==='play') update();
+  if(G.state==='menu'){ ctx.fillStyle='#04060d'; ctx.fillRect(0,0,W,H); }
+  else draw();
+  requestAnimationFrame(loop);
+}
+resize(); initStars(); ship.x=W*0.3; ship.y=H*0.5; requestAnimationFrame(loop);
+window.GAME={ get state(){return G.state;}, get hull(){return Math.round(G.hull);}, get wave(){return G.wave;},
+  get rocks(){return G.rocks.length;}, get score(){return G.score;}, get ship(){return {x:Math.round(ship.x),y:Math.round(ship.y)};},
+  start:start, setShip:(x,y,vx,vy)=>{ship.x=x;ship.y=y;ship.vx=vx||0;ship.vy=vy||0;}, get station(){return G.station;} };
+})();
+</script>
+</body>
+</html>
