@@ -260,7 +260,7 @@ function loop(now){
 resize(); initStars(); ship.x=W*0.3; ship.y=H*0.5; requestAnimationFrame(loop);
 window.GAME={ get state(){return G.state;}, get hull(){return Math.round(G.hull);}, get wave(){return G.wave;},
   get rocks(){return G.rocks.length;}, get score(){return G.score;}, get ship(){return {x:Math.round(ship.x),y:Math.round(ship.y)};},
-  start:start, setShip:(x,y,vx,vy)=>{ship.x=x;ship.y=y;ship.vx=vx||0;ship.vy=vy||0;}, get station(){return G.station;} };
+  start:start, setShip:(x,y,vx,vy)=>{ship.x=x;ship.y=y;ship.vx=vx||0;ship.vy=vy||0;}, get station(){return G.station;}, rocksList:()=>G.rocks.map(r=>({x:Math.round(r.x),y:Math.round(r.y),r:Math.round(r.r)})) };
 })();
 </script>
 </body>
